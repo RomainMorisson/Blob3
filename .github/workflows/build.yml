@@ -1,0 +1,51 @@
+name: Build Plugins
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+          - os: windows-latest
+            name: Windows
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurer
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compiler
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Rassembler (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p output
+          find build -name "*.vst3" -maxdepth 6 -exec cp -R {} output/ \; || true
+          find build -name "*.component" -maxdepth 6 -exec cp -R {} output/ \; || true
+          ls -la output
+
+      - name: Rassembler (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path output
+          Get-ChildItem -Path build -Recurse -Filter "*.vst3" |
+            ForEach-Object { Copy-Item $_.FullName -Destination output -Recurse -Force }
+          Get-ChildItem output
+
+      - name: Publier
+        uses: actions/upload-artifact@v4
+        with:
+          name: GibsonVisualizer-${{ matrix.name }}
+          path: output/
+          if-no-files-found: warn
